@@ -409,279 +409,285 @@ fun ImportM3uScreen(
             scrollBehavior = scrollBehavior
         )
 
-        LazyColumn(
-            state = mainListState,
-            contentPadding = PaddingValues(
-                start = padding.calculateStartPadding(LayoutDirection.Ltr),
-                top = 0.dp,
-                bottom = padding.calculateBottomPadding(),
-                end = padding.calculateEndPadding(LayoutDirection.Ltr)
-            ),
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
         ) {
-            item {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            LazyColumn(
+                state = mainListState,
+                contentPadding = PaddingValues(
+                    start = padding.calculateStartPadding(LayoutDirection.Ltr),
+                    top = 0.dp,
+                    bottom = padding.calculateBottomPadding(),
+                    end = padding.calculateEndPadding(LayoutDirection.Ltr)
+                ),
+            ) {
+                item {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(16.dp)
                     ) {
-                        Box(
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .size(AlbumThumbnailSize)
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
-                                    shape = RoundedCornerShape(ThumbnailCornerRadius)
-                                )
+                                .fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Input,
-                                contentDescription = null,
-                                tint = LocalContentColor.current.copy(alpha = 0.8f),
+                            Box(
                                 modifier = Modifier
-                                    .size(AlbumThumbnailSize / 2 + 16.dp)
-                                    .align(Alignment.Center)
-                            )
-                        }
-                        Column(
-                            horizontalAlignment = Alignment.Start
-                        ) {
-                            AutoResizeText(
-                                text = title,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                fontSizeRange = FontSizeRange(16.sp, 22.sp)
-                            )
-                            TextButton(
-                                onClick = { showOptions = true },
+                                    .size(AlbumThumbnailSize)
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
+                                        shape = RoundedCornerShape(ThumbnailCornerRadius)
+                                    )
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = null
+                                    imageVector = Icons.AutoMirrored.Rounded.Input,
+                                    contentDescription = null,
+                                    tint = LocalContentColor.current.copy(alpha = 0.8f),
+                                    modifier = Modifier
+                                        .size(AlbumThumbnailSize / 2 + 16.dp)
+                                        .align(Alignment.Center)
                                 )
-                                Text(stringResource(R.string.settings))
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.Start
+                            ) {
+                                AutoResizeText(
+                                    text = title,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontSizeRange = FontSizeRange(16.sp, 22.sp)
+                                )
+                                TextButton(
+                                    onClick = { showOptions = true },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Settings,
+                                        contentDescription = null
+                                    )
+                                    Text(stringResource(R.string.settings))
+                                }
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Button(
+                                onClick = { showChoosePlaylistDialog = true },
+                                enabled = viewModel.importedSongs.isNotEmpty()
+                            ) {
+                                Text(stringResource(R.string.add_to_playlist))
+                            }
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Button(
+                                onClick = {
+                                    importM3uLauncher.launch(arrayOf("audio/*"))
+                                },
+                                enabled = !isLoading
+                            ) {
+                                Text("import m3u") // TODO: add to R.string
+                            }
+
+                        }
+
+                        if (viewModel.importedSongs.isNotEmpty()) {
+                            ChipsRow(
+                                chips = listOf(
+                                    importM3uFilter.ALL to "${stringResource(R.string.filter_all)} (${viewModel.importedSongs.size})",
+                                    importM3uFilter.IMPORTED to "Imported (${viewModel.importedSongs.filter { it.third }.size})",
+                                    importM3uFilter.REJECTED to "Rejected (${viewModel.importedSongs.filter { !it.third }.size})",
+                                ),
+                                currentValue = importedChipsValue,
+                                onValueUpdate = { importedChipsValue = it }
+                            )
+                        }
+
+                    }
+                }
+
+                if (isLoading) {
+                    item {
+                        Box (
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = 150.dp)
+
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(80.dp)
+                            ) {
+                                Text(
+                                    text = "$percentage%",
+                                    fontSize = 24.sp,
+                                )
+                                CircularProgressIndicator(
+                                    strokeWidth = 4.dp,
+                                    modifier = Modifier.size(120.dp)
+                                )
                             }
                         }
                     }
-
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Button(
-                            onClick = { showChoosePlaylistDialog = true },
-                            enabled = viewModel.importedSongs.isNotEmpty()
-                        ) {
-                            Text(stringResource(R.string.add_to_playlist))
-                        }
-
-                        Spacer(Modifier.width(8.dp))
-
-                        Button(
-                            onClick = {
-                                importM3uLauncher.launch(arrayOf("audio/*"))
-                            },
-                            enabled = !isLoading
-                        ) {
-                            Text("import m3u") // TODO: add to R.string
-                        }
-
-                    }
-
-                    if (viewModel.importedSongs.isNotEmpty()) {
-                        ChipsRow(
-                            chips = listOf(
-                                importM3uFilter.ALL to "${stringResource(R.string.filter_all)} (${viewModel.importedSongs.size})",
-                                importM3uFilter.IMPORTED to "Imported (${viewModel.importedSongs.filter { it.third }.size})",
-                                importM3uFilter.REJECTED to "Rejected (${viewModel.importedSongs.filter { !it.third }.size})",
-                            ),
-                            currentValue = importedChipsValue,
-                            onValueUpdate = { importedChipsValue = it }
-                        )
-                    }
-
-                }
-            }
-
-            if (isLoading) {
-                item {
-                    Box (
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = 150.dp)
-
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
+                } else if (viewModel.importedSongs.isEmpty()) {
+                    item {
+                        Column (
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .size(80.dp)
-                        ) {
-                            Text(
-                                text = "$percentage%",
-                                fontSize = 24.sp,
-                            )
-                            CircularProgressIndicator(
-                                strokeWidth = 4.dp,
-                                modifier = Modifier.size(120.dp)
-                            )
-                        }
-                    }
-                }
-            } else if (viewModel.importedSongs.isEmpty()) {
-                item {
-                    Column (
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = 120.dp)
+                                .fillMaxSize()
+                                .padding(top = 120.dp)
 
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(AlbumThumbnailSize/2)
-                                .padding(4.dp)
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
-                                    shape = RoundedCornerShape(ThumbnailCornerRadius)
-                                )
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MusicNote,
-                                contentDescription = null,
-                                tint = LocalContentColor.current.copy(alpha = 0.8f),
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(AlbumThumbnailSize / 4 + 16.dp)
-                                    .align(Alignment.Center)
+                                    .size(AlbumThumbnailSize/2)
+                                    .padding(4.dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
+                                        shape = RoundedCornerShape(ThumbnailCornerRadius)
+                                    )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MusicNote,
+                                    contentDescription = null,
+                                    tint = LocalContentColor.current.copy(alpha = 0.8f),
+                                    modifier = Modifier
+                                        .size(AlbumThumbnailSize / 4 + 16.dp)
+                                        .align(Alignment.Center)
+                                )
+                            }
+                            Text(
+                                text = "Import a playlist to get\nstarted", // TODO: add to R.string
+                                textAlign = TextAlign.Center
                             )
                         }
-                        Text(
-                            text = "Import a playlist to get\nstarted", // TODO: add to R.string
-                            textAlign = TextAlign.Center
-                        )
                     }
                 }
-            }
 
-            if (viewModel.importedSongs.isNotEmpty()) {
-                itemsIndexed(
-                    items = viewModel.importedSongs.map { (querySong, uuid, found) -> Triple(querySong.second, uuid, found) },
-                    key = { _, (_, uuid, _) -> uuid }
-                ) { index, (song, uuid, found) ->
-                    if (isSearching && !queryMatchesSong(searchQuery, song)) {
-                        return@itemsIndexed
-                    }
-                    if (importedChipsValue == importM3uFilter.IMPORTED && !found || importedChipsValue == importM3uFilter.REJECTED && found) {
-                        return@itemsIndexed
-                    }
-                    ReorderableItem(
-                        state = reorderableState,
-                        key = uuid,
-                    ) {
-                        ListItem(
-                            title = song.song.title,
-                            subtitle = joinByBullet(
-                                (if (BuildConfig.DEBUG) song.song.id else ""),
-                                Uri.decode(song.artists.joinToString { it.name }),
-                                makeTimeString(song.song.duration * 1000L)
-                            ),
-                            badges = {
-                                if (found) {
-                                    if (song.song.liked) {
-                                        Icon.Favorite()
+                if (viewModel.importedSongs.isNotEmpty()) {
+                    val songs = viewModel.importedSongs
+                        .filter { !isSearching || queryMatchesSong(searchQuery, it.first.second) }
+                        .filter {
+                            when (importedChipsValue) {
+                                importM3uFilter.IMPORTED -> it.third
+                                importM3uFilter.REJECTED -> !it.third
+                                else -> true
+                            }
+                        }
+                    itemsIndexed(
+                        items = songs.map { (querySong, uuid, found) -> Triple(querySong.second, uuid, found) },
+                        key = { _, (_, uuid, _) -> uuid }
+                    ) { index, (song, uuid, found) ->
+                        ReorderableItem(
+                            state = reorderableState,
+                            key = uuid,
+                        ) {
+                            ListItem(
+                                title = song.song.title,
+                                subtitle = joinByBullet(
+                                    (if (BuildConfig.DEBUG) song.song.id else ""),
+                                    Uri.decode(song.artists.joinToString { it.name }),
+                                    makeTimeString(song.song.duration * 1000L)
+                                ),
+                                badges = {
+                                    if (found) {
+                                        if (song.song.liked) {
+                                            Icon.Favorite()
+                                        }
+                                        if (song.song.isLocal) {
+                                            Icon.FolderCopy()
+                                        } else if (song.song.inLibrary != null) {
+                                            Icon.Library()
+                                        }
+                                        if (LocalDownloadUtil.current.getCustomDownload(song.id)) {
+                                            Icon.Download(Download.STATE_COMPLETED)
+                                        } else {
+                                            val download by LocalDownloadUtil.current.getDownload(song.id)
+                                                .collectAsState(initial = null)
+                                            Icon.Download(download?.state)
+                                        }
                                     }
-                                    if (song.song.isLocal) {
-                                        Icon.FolderCopy()
-                                    } else if (song.song.inLibrary != null) {
-                                        Icon.Library()
-                                    }
-                                    if (LocalDownloadUtil.current.getCustomDownload(song.id)) {
-                                        Icon.Download(Download.STATE_COMPLETED)
+                                },
+                                thumbnailContent = {
+                                    if (found) {
+                                        ItemThumbnail(
+                                            thumbnailUrl = if (song.song.isLocal) song.song.localPath else song.song.thumbnailUrl,
+                                            isActive = false,
+                                            isPlaying = false,
+                                            shape = RoundedCornerShape(ThumbnailCornerRadius),
+                                            modifier = Modifier.size(ListThumbnailSize)
+                                        )
                                     } else {
-                                        val download by LocalDownloadUtil.current.getDownload(song.id)
-                                            .collectAsState(initial = null)
-                                        Icon.Download(download?.state)
-                                    }
-                                }
-                            },
-                            thumbnailContent = {
-                                if (found) {
-                                    ItemThumbnail(
-                                        thumbnailUrl = if (song.song.isLocal) song.song.localPath else song.song.thumbnailUrl,
-                                        isActive = false,
-                                        isPlaying = false,
-                                        shape = RoundedCornerShape(ThumbnailCornerRadius),
-                                        modifier = Modifier.size(ListThumbnailSize)
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(ListThumbnailSize)
-                                    )
-                                }
-                            },
-                            trailingContent = {
-                                IconButton(
-                                    onClick = {
-                                        showEditOptions = true
-                                        searchId = index
-                                        haptic.performHapticFeedback(HapticFeedbackType.Companion.ContextClick)
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.MoreVert,
-                                        contentDescription = null
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {},
-                                    modifier = Modifier.draggableHandle()
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.DragHandle,
-                                        contentDescription = null
-                                    )
-                                }
-
-                            },
-                            isSelected = false,
-                            isActive = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value?.id == song.id,
-                            modifier = Modifier.clickable {
-                                if (found) {
-                                    if (song.id == playerConnection?.mediaMetadata?.value?.id) {
-                                        playerConnection.player.togglePlayPause()
-                                    } else {
-                                        playerConnection?.playQueue(
-                                            ListQueue(
-                                                items = List(1) { song.toMediaMetadata() },
-                                                startIndex = 0,
-                                            )
+                                        Icon(
+                                            imageVector = Icons.Default.Warning,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(ListThumbnailSize)
                                         )
                                     }
+                                },
+                                trailingContent = {
+                                    IconButton(
+                                        onClick = {
+                                            showEditOptions = true
+                                            searchId = index
+                                            haptic.performHapticFeedback(HapticFeedbackType.Companion.ContextClick)
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.MoreVert,
+                                            contentDescription = null
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {},
+                                        modifier = Modifier.draggableHandle()
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.DragHandle,
+                                            contentDescription = null
+                                        )
+                                    }
+
+                                },
+                                isSelected = false,
+                                isActive = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value?.id == song.id,
+                                modifier = Modifier.clickable {
+                                    if (found) {
+                                        if (song.id == playerConnection?.mediaMetadata?.value?.id) {
+                                            playerConnection.player.togglePlayPause()
+                                        } else {
+                                            playerConnection?.playQueue(
+                                                ListQueue(
+                                                    items = List(1) { song.toMediaMetadata() },
+                                                    startIndex = 0,
+                                                )
+                                            )
+                                        }
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
+            LazyColumnScrollbar(
+                state = mainListState,
+            )
         }
 
-        LazyColumnScrollbar(
-            state = mainListState,
-        )
     }
 
     if (showChoosePlaylistDialog) {

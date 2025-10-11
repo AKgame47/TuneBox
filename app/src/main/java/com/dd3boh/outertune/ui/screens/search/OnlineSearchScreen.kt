@@ -176,12 +176,13 @@ fun OnlineSearchScreen(
             }
         }
 
+        val isReplace = navController.currentBackStackEntry?.destination?.route?.startsWith("search_rep") == true
+        val items = if (isReplace) viewState.items.filter { it is SongItem } else viewState.items
+
         items(
-            items = viewState.items,
+            items = items,
             key = { it.id }
         ) { item ->
-            val isReplace = navController.currentBackStackEntry?.destination?.route?.startsWith("search_rep") == true
-            if (isReplace && item !is SongItem) return@items
             val content: @Composable () -> Unit = {
                 val isActive: Boolean = if (isReplace) {
                     mediaMetadata?.id == item.id
