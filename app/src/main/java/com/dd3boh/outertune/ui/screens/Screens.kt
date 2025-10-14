@@ -30,6 +30,7 @@ sealed class Screens(
     val icon: ImageVector,
     val route: String,
 ) {
+    // Main screens
     data object Home : Screens(R.string.home, Icons.Rounded.Home, "home")
     data object Songs : Screens(R.string.songs, Icons.Rounded.MusicNote, "songs")
     data object Folders : Screens(R.string.folders, Icons.Rounded.Folder, "folders")
@@ -38,11 +39,9 @@ sealed class Screens(
     data object Playlists : Screens(R.string.playlists, Icons.AutoMirrored.Rounded.QueueMusic, "playlists")
     data object Library : Screens(R.string.library, Icons.Rounded.LibraryMusic, "library")
 
-
-
+    // Library manager screens
     data object M3uList : Screens(R.string.albums, Icons.Rounded.SelectAll, "m3u_list")
     data object M3uSearch : Screens(R.string.playlists, Icons.Rounded.Check, "m3u_search")
-
 
 
     enum class LibraryFilter {
