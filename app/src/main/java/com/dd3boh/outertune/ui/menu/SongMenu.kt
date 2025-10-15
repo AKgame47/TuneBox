@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -72,10 +73,12 @@ import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
 import com.dd3boh.outertune.ui.dialog.ArtistDialog
 import com.dd3boh.outertune.ui.dialog.DetailsDialog
 import com.dd3boh.outertune.ui.dialog.TextFieldDialog
+import com.dd3boh.outertune.ui.screens.Screens
 import com.dd3boh.outertune.utils.joinByBullet
 import com.dd3boh.outertune.utils.makeTimeString
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.syncCoroutine
+import com.dd3boh.outertune.viewmodels.ImportM3uViewModel
 import com.zionhuang.innertube.YouTube
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -87,6 +90,7 @@ fun SongMenu(
     playlistSong: PlaylistSong? = null,
     playlist: Playlist? = null,
     event: Event? = null,
+    modelIndex: Pair<ImportM3uViewModel, Int>? = null,
     navController: NavController,
     onDismiss: () -> Unit,
 ) {
@@ -337,6 +341,25 @@ fun SongMenu(
                 }
             }
         }
+
+        if (modelIndex != null) {
+            GridMenuItem(
+                icon = Icons.Rounded.SwapHoriz,
+                title = R.string.swap_song
+            ) {
+                onDismiss()
+                navController.navigate(Screens.M3uSearch.route)
+            }
+
+            GridMenuItem(
+                icon = Icons.Rounded.Delete,
+                title = R.string.delete
+            ) {
+                onDismiss()
+                modelIndex.first.importedSongs.removeAt(modelIndex.second)
+            }
+        }
+
     }
 
     /**

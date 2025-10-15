@@ -106,6 +106,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dd3boh.outertune.LocalDatabase
+import com.dd3boh.outertune.LocalMenuState
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
 import com.dd3boh.outertune.LocalSnackbarHostState
 import com.dd3boh.outertune.R
@@ -133,7 +134,7 @@ import com.dd3boh.outertune.ui.component.items.YouTubeListItem
 import com.dd3boh.outertune.ui.component.shimmer.ListItemPlaceHolder
 import com.dd3boh.outertune.ui.component.shimmer.ShimmerHost
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
-import com.dd3boh.outertune.ui.dialog.DefaultDialog
+import com.dd3boh.outertune.ui.menu.SongMenu
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.utils.lmScannerCoroutine
 import com.dd3boh.outertune.utils.rememberEnumPreference
@@ -254,9 +255,6 @@ fun ImportM3uScreen(
     val haptic = LocalHapticFeedback.current
 
     var importedChipsValue by remember { mutableStateOf(ImportM3uFilter.ALL) }
-
-
-    var showEditOptions by remember { mutableStateOf(false) }
 
     val importJob = remember { SupervisorJob() }
 
@@ -385,7 +383,7 @@ fun ImportM3uScreen(
                         query = TextFieldValue()
                     }
                 }
-
+                val menuState = LocalMenuState.current
                 LazyColumn(
                     state = mainListState,
                     contentPadding = windowInsets.asPaddingValues()
@@ -547,7 +545,14 @@ fun ImportM3uScreen(
                                     song = song,
                                     isMissing = !found,
                                     onEditClick = {
-                                        showEditOptions = true
+                                        menuState.show {
+                                            SongMenu (
+                                                originalSong = song,
+                                                modelIndex = Pair(viewModel, index),
+                                                navController = m3uNavController,
+                                                onDismiss = menuState::dismiss
+                                            )
+                                        }
                                         searchId = index
                                         haptic.performHapticFeedback(HapticFeedbackType.Companion.ContextClick)
                                     },
@@ -851,41 +856,6 @@ fun ImportM3uScreen(
 //                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
 //                .align(Alignment.BottomCenter)
 //        )
-    }
-
-
-    if (showEditOptions) {
-        DefaultDialog(
-            onDismiss = { showEditOptions = false },
-            title = { Text(stringResource(R.string.options)) },
-        ) {
-            Column() {
-                TextButton(
-                    onClick = {
-                        viewModel.importedSongs.removeAt(searchId)
-                        showEditOptions = false
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = null
-                    )
-                    Text(stringResource(R.string.delete))
-                }
-                TextButton(
-                    onClick = {
-                        m3uNavController.navigate(Screens.M3uSearch.route)
-                        showEditOptions = false
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SwapHoriz,
-                        contentDescription = null
-                    )
-                    Text(stringResource(R.string.edit))
-                }
-            }
-        }
     }
 
     if (showChoosePlaylistDialog) {
