@@ -10,20 +10,19 @@
 package com.dd3boh.outertune
 
 import android.annotation.SuppressLint
-import android.content.ComponentName
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.IBinder
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
@@ -128,9 +127,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -153,7 +149,6 @@ import com.dd3boh.outertune.constants.DynamicThemeKey
 import com.dd3boh.outertune.constants.ENABLE_UPDATE_CHECKER
 import com.dd3boh.outertune.constants.EnabledTabsKey
 import com.dd3boh.outertune.constants.ExcludedScanPathsKey
-import com.dd3boh.outertune.constants.KeepAliveKey
 import com.dd3boh.outertune.constants.LastLocalScanKey
 import com.dd3boh.outertune.constants.LastVersionKey
 import com.dd3boh.outertune.constants.LibraryFilterKey
@@ -176,15 +171,14 @@ import com.dd3boh.outertune.constants.ScannerStrictExtKey
 import com.dd3boh.outertune.constants.SearchSource
 import com.dd3boh.outertune.constants.SearchSourceKey
 import com.dd3boh.outertune.constants.SlimNavBarKey
-import com.dd3boh.outertune.constants.StopMusicOnTaskClearKey
 import com.dd3boh.outertune.constants.UpdateAvailableKey
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.SearchHistory
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.tabMode
 import com.dd3boh.outertune.playback.DownloadUtil
+import com.dd3boh.outertune.playback.MediaControllerViewModel
 import com.dd3boh.outertune.playback.MusicService
-import com.dd3boh.outertune.playback.MusicService.MusicBinder
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.ui.component.SearchBar
 import com.dd3boh.outertune.ui.component.button.IconButton
@@ -296,18 +290,8 @@ class MainActivity : ComponentActivity() {
     lateinit var connectivityObserver: NetworkConnectivityObserver
 
     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
-    private val serviceConnection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            if (service is MusicBinder) {
-                playerConnection = PlayerConnection(service, database, lifecycleScope)
-            }
-        }
 
-        override fun onServiceDisconnected(name: ComponentName?) {
-            playerConnection?.dispose()
-            playerConnection = null
-        }
-    }
+    val controllerViewModel: MediaControllerViewModel by viewModels()
 
     // storage permission helpers
     val permissionLauncher =
@@ -321,35 +305,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        startService(Intent(this, MusicService::class.java))
-        bindService(Intent(this, MusicService::class.java), serviceConnection, BIND_AUTO_CREATE)
+        controllerViewModel.addControllerCallback(lifecycle) { controller, _ ->
+            playerConnection = PlayerConnection(controllerViewModel, database)
+        }
     }
 
     override fun onDestroy() {
+        Log.i(MAIN_TAG, "onDestroy() called. isFinishing = $isFinishing")
         try {
             connectivityObserver.unregister()
         } catch (e: UninitializedPropertyAccessException) {
             // lol
         }
-
-        /*
-         * While music is playing:
-         *      StopMusicOnTaskClearKey true: clearing from recent apps will kill service
-         *      StopMusicOnTaskClearKey false: clearing from recent apps will NOT kill service
-         * While music is not playing: 
-         *      Service will never be automatically killed
-         *
-         * Regardless of what happens, queues and last position are saves
-         */
-        unbindService(serviceConnection)
-
-        if (dataStore.get(StopMusicOnTaskClearKey, false) && dataStore.get(KeepAliveKey, false) && isFinishing) {
-//                stopService(Intent(this, MusicService::class.java)) // Believe me, this doesn't actually stop
-            playerConnection?.service?.onDestroy()
-            playerConnection = null
-        } else {
-            playerConnection?.service?.saveQueueToDisk()
+        // https://github.com/androidx/media/issues/805
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.UPSIDE_DOWN_CAKE && (playerConnection?.player?.playWhenReady != true || playerConnection?.player?.mediaItemCount == 0)) {
+            val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(MusicService.NOTIFICATION_ID)
         }
+        lifecycle.removeObserver(controllerViewModel)
+        playerConnection = null
 
         super.onDestroy()
     }
@@ -358,6 +332,7 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycle.addObserver(controllerViewModel)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         activityLauncher = ActivityLauncherHelper(this)
@@ -562,7 +537,6 @@ class MainActivity : ComponentActivity() {
                     val (slimNav) = rememberPreference(SlimNavBarKey, defaultValue = false)
                     val (enabledTabs) = rememberPreference(EnabledTabsKey, defaultValue = DEFAULT_ENABLED_TABS)
                     val navigationItems = Screens.getScreens(enabledTabs)
-                    val replaceSong = remember { mutableStateOf<Song?>(null) }
                     val (defaultOpenTab, onDefaultOpenTabChange) = rememberPreference(
                         DefaultOpenTabKey,
                         defaultValue = Screens.Home.route
@@ -656,34 +630,15 @@ class MainActivity : ComponentActivity() {
                     val (query, onQueryChange) = rememberSaveable(stateSaver = TextFieldValue.Saver) {
                         mutableStateOf(TextFieldValue())
                     }
-                    val (queryRep, onQueryRepChange) = rememberSaveable(stateSaver = TextFieldValue.Saver) {
-                        mutableStateOf(TextFieldValue())
-                    }
-
                     var searchActive by rememberSaveable {
                         mutableStateOf(false)
                     }
-
-                    var searchRepActive by rememberSaveable {
-                        mutableStateOf(false)
-                    }
-
                     val onSearchActiveChange: (Boolean) -> Unit = { newActive ->
                         searchActive = newActive
                         if (!newActive) {
                             focusManager.clearFocus()
                             if (navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route }) {
                                 onQueryChange(TextFieldValue())
-                            }
-                        }
-                    }
-
-                    val onRepSearchActiveChange: (Boolean) -> Unit = { newActive ->
-                        searchRepActive = newActive
-                        if (!newActive) {
-                            focusManager.clearFocus()
-                            if (navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route }) {
-                                onQueryRepChange(TextFieldValue())
                             }
                         }
                     }
@@ -707,20 +662,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val onSearchRep: (String) -> Unit = {
-                        if (it.isNotEmpty()) {
-                            onRepSearchActiveChange(false)
-                            navController.navigate("search_rep/${it.urlEncode()}?rep=true")
-                        }
-                    }
-
                     var openSearchImmediately: Boolean by remember {
                         mutableStateOf(intent?.action == ACTION_SEARCH)
                     }
 
                     val shouldHideNavAndPlayer = remember(navBackStackEntry) {
                         navBackStackEntry?.destination?.route?.let {
-                            ((it.startsWith("settings") && !tabMode) || it == "setup_wizard" || it == "login")
+                            ((it.startsWith("settings") && !tabMode) || it.startsWith("library_manager") || it == "setup_wizard" || it == "login")
                         } == true
                     }
 
@@ -822,15 +770,6 @@ class MainActivity : ComponentActivity() {
                             onQueryChange(TextFieldValue())
                         }
 
-                        if (navBackStackEntry?.destination?.route?.startsWith("search_rep/") == true) {
-                            val searchQuery = withContext(Dispatchers.IO) {
-                                navBackStackEntry?.arguments?.getString("query")!!
-                            }
-                            onQueryRepChange(TextFieldValue(searchQuery, TextRange(searchQuery.length)))
-                        } else if (navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route }) {
-                            onQueryRepChange(TextFieldValue())
-                        }
-
                         if (navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route })
                             if (navigationItems.fastAny { it.route == previousTab })
                                 searchBarScrollBehavior.state.resetHeightOffset()
@@ -855,34 +794,6 @@ class MainActivity : ComponentActivity() {
                                 navController.popBackStack()
                                 navController.navigate(Screens.Home.route)
                             }
-                        }
-                    }
-
-                    LaunchedEffect(playerConnection) {
-                        val player = playerConnection?.player ?: return@LaunchedEffect
-                        if (player.currentMediaItem == null) {
-                            if (!playerBottomSheetState.isDismissed) {
-                                playerBottomSheetState.dismiss()
-                            }
-                        } else {
-                            if (playerBottomSheetState.isDismissed) {
-                                playerBottomSheetState.collapseSoft()
-                            }
-                        }
-                    }
-
-                    DisposableEffect(playerConnection, playerBottomSheetState) {
-                        val player = playerConnection?.player ?: return@DisposableEffect onDispose { }
-                        val listener = object : Player.Listener {
-                            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && mediaItem != null && playerBottomSheetState.isDismissed) {
-                                    playerBottomSheetState.collapseSoft()
-                                }
-                            }
-                        }
-                        player.addListener(listener)
-                        onDispose {
-                            player.removeListener(listener)
                         }
                     }
 
@@ -919,7 +830,8 @@ class MainActivity : ComponentActivity() {
                             val navHost: @Composable() (() -> Unit) = @Composable {
                                 NavHost(
                                     navController = navController,
-                                    startDestination = (tabOpenedFromShortcut ?: Screens.getAllScreens().find { it.route == defaultOpenTab })?.route
+                                    startDestination = (tabOpenedFromShortcut ?: Screens.getAllScreens()
+                                        .find { it.route == defaultOpenTab })?.route
                                         ?: Screens.Home.route,
                                     enterTransition = {
                                         val currentRouteIndex = navigationItems.indexOfFirst {
@@ -1001,10 +913,10 @@ class MainActivity : ComponentActivity() {
                                         LibraryAlbumsScreen(navController)
                                     }
                                     composable(Screens.Playlists.route) {
-                                        LibraryPlaylistsScreen(navController = navController, replaceSong = replaceSong)
+                                        LibraryPlaylistsScreen(navController)
                                     }
                                     composable(Screens.Library.route) {
-                                        LibraryScreen(navController, scrollBehavior, replaceSong)
+                                        LibraryScreen(navController, scrollBehavior)
                                     }
                                     composable("history") {
                                         HistoryScreen(navController)
@@ -1018,11 +930,10 @@ class MainActivity : ComponentActivity() {
                                     composable("account") {
                                         AccountScreen(navController, scrollBehavior)
                                     }
-                                    composable("importM3u") {
+                                    composable("library_manager/importM3u") {
                                         ImportM3uScreen(
                                             navController = navController,
                                             scrollBehavior = scrollBehavior,
-                                            replaceSong = replaceSong
                                         )
                                     }
 
@@ -1048,102 +959,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
                                     ) {
-                                        OnlineSearchResult(
-                                            navController,
-                                            replaceSong
-                                        )
-                                    }
-                                    composable(
-                                        route = "search_rep/{query}?rep={rep}",
-                                        arguments = listOf(
-                                            navArgument("query") {
-                                                type = NavType.StringType
-                                            },
-                                            navArgument("rep") {
-                                                type = NavType.BoolType; defaultValue = true
-                                            }
-                                        )
-                                    ) {
-                                        OnlineSearchResult(
-                                            navController,
-                                            replaceSong,
-                                        )
-                                        SearchBar(
-                                            query = queryRep,
-                                            onQueryChange = onQueryRepChange,
-                                            onSearch = onSearchRep,
-                                            active = searchRepActive,
-                                            onActiveChange = onRepSearchActiveChange,
-                                            scrollBehavior = searchBarScrollBehavior,
-                                            placeholder = {
-                                                Text(
-                                                    text = stringResource(
-                                                        if (!searchActive) R.string.search
-                                                        else {
-                                                            R.string.search_yt_music
-                                                        }
-                                                    )
-                                                )
-                                            },
-                                            leadingIcon = {
-                                                IconButton(
-                                                    onClick = {
-                                                        when {
-                                                            searchRepActive -> onRepSearchActiveChange(
-                                                                false
-                                                            )
-
-                                                            !searchRepActive -> {
-                                                                navController.navigateUp()
-                                                            }
-
-                                                            else -> onRepSearchActiveChange(true)
-                                                        }
-                                                    },
-                                                ) {
-                                                    Icon(
-                                                        imageVector =
-                                                            if (searchActive || navBackStackEntry?.destination?.route?.startsWith(
-                                                                    "search"
-                                                                ) == true
-                                                            ) {
-                                                                Icons.AutoMirrored.Rounded.ArrowBack
-                                                            } else {
-                                                                Icons.Rounded.Search
-                                                            },
-                                                        contentDescription = null
-                                                    )
-                                                }
-                                            },
-                                            trailingIcon = {},
-                                            focusRequester = searchBarFocusRequester,
-                                            modifier = Modifier
-                                                .align(Alignment.TopCenter)
-                                                .windowInsetsPadding(
-                                                    if (shouldShowNavigationRail) {
-                                                        WindowInsets(left = NavigationBarHeight)
-                                                    } else {
-                                                        // please shield your eyes.
-                                                        WindowInsets(0.dp)
-                                                    }
-                                                )
-                                        ) {
-                                            OnlineSearchScreen(
-                                                query = queryRep.text,
-                                                onQueryChange = onQueryRepChange,
-                                                replaceSong = replaceSong,
-                                                navController = navController,
-                                                onSearch = {
-                                                    navController.navigate("search_rep/${it.urlEncode()}?rep=true")
-                                                    if (dataStore[PauseSearchHistoryKey] != true) {
-                                                        database.query {
-                                                            insert(SearchHistory(query = it))
-                                                        }
-                                                    }
-                                                },
-                                                onDismiss = { onRepSearchActiveChange(false) }
-                                            )
-                                        }
+                                        OnlineSearchResult(navController)
                                     }
                                     composable(
                                         route = "album/{albumId}",
@@ -1438,7 +1254,6 @@ class MainActivity : ComponentActivity() {
                                                     query = query.text,
                                                     onQueryChange = onQueryChange,
                                                     navController = navController,
-                                                    replaceSong = replaceSong,
                                                     onSearch = {
                                                         if (youtubeNavigator(it.toUri())) {
                                                             return@OnlineSearchScreen

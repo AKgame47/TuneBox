@@ -447,6 +447,7 @@ fun PlaylistMenu(
             navController = navController,
             songIds = songs.map { it.id },
             onPreAdd = { playlist ->
+                if (playlist == null) return@AddToPlaylistDialog emptyList()
                 // add songs to playlist and push to ytm
                 songs.let { playlist!!.playlist.browseId?.let { YouTube.addPlaylistToPlaylist(it, playlist!!.id) } }
 

@@ -320,6 +320,7 @@ fun YouTubePlaylistMenu(
             navController = navController,
             songIds = null,
             onPreAdd = { targetPlaylist ->
+                if (targetPlaylist == null) return@AddToPlaylistDialog emptyList()
                 val allSongs = songs
                     .ifEmpty {
                         YouTube.playlist(targetPlaylist!!.id).completed().getOrNull()?.songs.orEmpty()

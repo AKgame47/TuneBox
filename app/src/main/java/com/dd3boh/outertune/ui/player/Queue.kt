@@ -417,6 +417,13 @@ fun BoxScope.QueueContent(
             }
             return@LaunchedEffect
         }
+        val fallBackQueue = qb.getCurrentQueue()
+        if (queueWindows.isEmpty() && fallBackQueue != null) {
+            detachedQueue = fallBackQueue
+            detachedHead = true
+            mqExpand = true
+            return@LaunchedEffect
+        }
 
         mutableSongs.apply {
             clear()
@@ -431,7 +438,7 @@ fun BoxScope.QueueContent(
     }
 
     LaunchedEffect(mqExpand) { // scroll to queue
-        if (mqExpand) {
+        if (mqExpand && playingQueue >= 0) {
             lazyQueuesListState.animateScrollToItem(playingQueue)
             if (currentWindowIndex != -1) {
                 lazySongsListState.scrollToItem(currentWindowIndex)
@@ -885,11 +892,9 @@ fun BoxScope.QueueContent(
                             .border(1.dp, MaterialTheme.colorScheme.secondary, RoundedCornerShape(12.dp))
                             .padding(2.dp)
                             .weight(1f)
-                            .clickable {
-                                if (!landscape) {
-                                    mqExpand = !mqExpand
-                                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                                }
+                            .clickable(enabled = !landscape && !queueWindows.isEmpty()) {
+                                mqExpand = !mqExpand
+                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                             }
                     ) {
                         Text(
@@ -902,7 +907,7 @@ fun BoxScope.QueueContent(
                         )
                         ResizableIconButton(
                             icon = if (mqExpand) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            enabled = !landscape,
+                            enabled = !landscape && !queueWindows.isEmpty(),
                             onClick = {
                                 mqExpand = !mqExpand
                                 haptic.performHapticFeedback(HapticFeedbackType.ContextClick)

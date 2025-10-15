@@ -585,6 +585,7 @@ fun PlayerMenu(
             navController = navController,
             songIds = listOf(mediaMetadata.id),
             onPreAdd = { playlist ->
+                if (playlist == null) return@AddToPlaylistDialog emptyList()
                 database.transaction {
                     insert(mediaMetadata)
                 }

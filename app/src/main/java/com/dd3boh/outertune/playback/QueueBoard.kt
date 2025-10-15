@@ -53,7 +53,6 @@ class QueueBoard(
     val masterQueues: SnapshotStateList<MultiQueueObject> = mutableStateListOf()
     private var masterIndex = masterQueues.size - 1 // current queue index
     var detachedHead = false
-    var initialized = false
 
     init {
         if (maxQueues < 0) {
@@ -178,6 +177,7 @@ class QueueBoard(
                     match.queuePos = match.queue.indexOf(match.queue.find { it.shuffleIndex == 0 })
                 }
 
+                saveQueueSongs(match)
                 return match
             }
 
@@ -198,6 +198,7 @@ class QueueBoard(
                     match.queuePos = match.queue.indexOf(match.queue.find { it.shuffleIndex == 0 })
                 }
 
+                saveQueue(match)
                 return match
             } else if (delta) {
                 if (QUEUE_DEBUG)
