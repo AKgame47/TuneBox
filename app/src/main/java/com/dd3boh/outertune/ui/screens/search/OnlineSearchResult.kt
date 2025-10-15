@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.ui.screens.search
 
+import android.util.Log
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -19,10 +20,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -43,6 +46,8 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.AppBarHeight
 import com.dd3boh.outertune.constants.SearchFilterHeight
 import com.dd3boh.outertune.constants.SwipeToQueueKey
+import com.dd3boh.outertune.db.entities.ArtistEntity
+import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.extensions.togglePlayPause
 import com.dd3boh.outertune.models.toMediaMetadata
@@ -62,6 +67,7 @@ import com.dd3boh.outertune.ui.menu.YouTubePlaylistMenu
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.OnlineSearchViewModel
+import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ALBUM
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ARTIST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_COMMUNITY_PLAYLIST
@@ -97,11 +103,10 @@ fun OnlineSearchResult(
 
     val searchFilter by viewModel.filter.collectAsState()
     val searchSummary = viewModel.summaryPage
+
     val itemsPage by remember(searchFilter) {
         derivedStateOf {
-            searchFilter?.value?.let {
-                viewModel.viewStateMap[it]
-            }
+                searchFilter?.value?.let { viewModel.viewStateMap[it] }
         }
     }
 
@@ -119,11 +124,12 @@ fun OnlineSearchResult(
             val content: @Composable () -> Unit = {
                 YouTubeListItem(
                     item = item,
-                    isActive = when (item) {
-                        is SongItem -> mediaMetadata?.id == item.id
-                        is AlbumItem -> mediaMetadata?.album?.id == item.id
-                        else -> false
-                    },
+                    isActive =
+                        when (item) {
+                            is SongItem -> mediaMetadata?.id == item.id
+                            is AlbumItem -> mediaMetadata?.album?.id == item.id
+                            else -> false
+                        },
                     isPlaying = isPlaying,
                     trailingContent = {
                         IconButton(
@@ -155,6 +161,7 @@ fun OnlineSearchResult(
                                         )
                                     }
                                 }
+
                             }
                         ) {
                             Icon(
@@ -194,6 +201,7 @@ fun OnlineSearchResult(
                                     is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
                                 }
                             },
+
                             onLongClick = {
                                 menuState.show {
                                     when (item) {
@@ -207,8 +215,7 @@ fun OnlineSearchResult(
                                     }
                                 }
                             }
-                        )
-                        .animateItem()
+                        ).animateItem()
                 )
             }
 
@@ -303,7 +310,6 @@ fun OnlineSearchResult(
                 .align(Alignment.BottomCenter)
         )
     }
-
     ChipsRow(
         chips = listOf(
             null to stringResource(R.string.filter_all),
