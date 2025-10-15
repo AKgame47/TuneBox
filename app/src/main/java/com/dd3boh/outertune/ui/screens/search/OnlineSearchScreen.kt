@@ -80,7 +80,6 @@ fun OnlineSearchScreen(
     query: String,
     onQueryChange: (TextFieldValue) -> Unit,
     navController: NavController,
-    replaceSong: MutableState<Song?>,
     onSearch: (String) -> Unit,
     onDismiss: () -> Unit,
     viewModel: OnlineSearchSuggestionViewModel = hiltViewModel(),
@@ -176,87 +175,58 @@ fun OnlineSearchScreen(
             }
         }
 
-        val isReplace = navController.currentBackStackEntry?.destination?.route?.startsWith("search_rep") == true
-        val items = if (isReplace) viewState.items.filter { it is SongItem } else viewState.items
-
         items(
-            items = items,
+            items = viewState.items,
             key = { it.id }
         ) { item ->
             val content: @Composable () -> Unit = {
-                val isActive: Boolean = if (isReplace) {
-                    mediaMetadata?.id == item.id
-                } else {
-                    when (item) {
-                        is SongItem -> mediaMetadata?.id == item.id
-                        is AlbumItem -> mediaMetadata?.album?.id == item.id
-                        else -> false
-                    }
-                }
                 YouTubeListItem(
                     item = item,
-                    isActive = isActive,
+                    isActive =
+                        when (item) {
+                            is SongItem -> mediaMetadata?.id == item.id
+                            is AlbumItem -> mediaMetadata?.album?.id == item.id
+                            else -> false
+                        },
                     isPlaying = isPlaying,
                     trailingContent = {
                         IconButton(
                             onClick = {
-                                if (isReplace){
-                                    val songSuggestions = viewState.items.filter { it is SongItem }
-                                    val songSuggestionsToSongs = songSuggestions.map { (it as SongItem).toMediaMetadata() }
-                                    songSuggestionsToSongs.forEach { mediaData ->
-                                        if (mediaData.id == item.id) {
-                                            replaceSong.value = Song(
-                                                song = mediaData.toSongEntity(),
-                                                artists = mediaData.artists.map {
-                                                    ArtistEntity(
-                                                        id = it.id ?: ArtistEntity.generateArtistId(),
-                                                        name = it.name
-                                                    )
-                                                }
+                                menuState.show {
+                                    when (item) {
+                                        is SongItem ->
+                                            YouTubeSongMenu(
+                                                song = item,
+                                                navController = navController,
+                                                onDismiss = menuState::dismiss,
                                             )
-                                        }
-                                    }
-                                    while (navController.currentBackStackEntry?.destination?.route?.startsWith("search_rep") == true) {
-                                        navController.popBackStack()
-                                    }
-                                    onDismiss()
-                                } else {
-                                    menuState.show {
-                                        when (item) {
-                                            is SongItem ->
-                                                YouTubeSongMenu(
-                                                    song = item,
-                                                    navController = navController,
-                                                    onDismiss = menuState::dismiss,
-                                                )
 
-                                            is AlbumItem ->
-                                                YouTubeAlbumMenu(
-                                                    albumItem = item,
-                                                    navController = navController,
-                                                    onDismiss = menuState::dismiss,
-                                                )
+                                        is AlbumItem ->
+                                            YouTubeAlbumMenu(
+                                                albumItem = item,
+                                                navController = navController,
+                                                onDismiss = menuState::dismiss,
+                                            )
 
-                                            is ArtistItem ->
-                                                YouTubeArtistMenu(
-                                                    artist = item,
-                                                    onDismiss = menuState::dismiss,
-                                                )
+                                        is ArtistItem ->
+                                            YouTubeArtistMenu(
+                                                artist = item,
+                                                onDismiss = menuState::dismiss,
+                                            )
 
-                                            is PlaylistItem ->
-                                                YouTubePlaylistMenu(
-                                                    navController = navController,
-                                                    playlist = item,
-                                                    coroutineScope = scope,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                        }
+                                        is PlaylistItem ->
+                                            YouTubePlaylistMenu(
+                                                navController = navController,
+                                                playlist = item,
+                                                coroutineScope = scope,
+                                                onDismiss = menuState::dismiss,
+                                            )
                                     }
                                 }
                             }
                         ) {
                             Icon(
-                                imageVector = if (!isReplace) Icons.Rounded.MoreVert else {Icons.Rounded.SwapHoriz},
+                                imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = null
                             )
                         }
@@ -277,7 +247,7 @@ fun OnlineSearchScreen(
                                             ),
                                             replace = true,
                                         )
-                                        if (!isReplace) onDismiss()
+                                        onDismiss()
                                     }
                                 }
                                 is AlbumItem -> {

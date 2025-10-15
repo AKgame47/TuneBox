@@ -86,10 +86,8 @@ import java.net.URLDecoder
 @Composable
 fun OnlineSearchResult(
     navController: NavController,
-    replaceSong: MutableState<Song?>,
     viewModel: OnlineSearchViewModel = hiltViewModel(),
 ) {
-    val isReplaceSong = navController.currentBackStackEntry?.destination?.route?.startsWith("search_rep") == true
     val context = LocalContext.current
     val menuState = LocalMenuState.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -106,13 +104,9 @@ fun OnlineSearchResult(
     val searchFilter by viewModel.filter.collectAsState()
     val searchSummary = viewModel.summaryPage
 
-    val itemsPage by remember(searchFilter, isReplaceSong) {
+    val itemsPage by remember(searchFilter) {
         derivedStateOf {
-            if (!isReplaceSong) {
                 searchFilter?.value?.let { viewModel.viewStateMap[it] }
-            } else {
-                viewModel.viewStateMap[YouTube.SearchFilter.FILTER_SONG.value]
-            }
         }
     }
 
@@ -128,68 +122,50 @@ fun OnlineSearchResult(
     val ytItemContent: @Composable LazyItemScope.(YTItem, List<YTItem>) -> Unit =
         { item: YTItem, collection: List<YTItem> ->
             val content: @Composable () -> Unit = {
-                val isActive = if (isReplaceSong) mediaMetadata?.id == item.id else {
-                    when (item) {
-                        is SongItem -> mediaMetadata?.id == item.id
-                        is AlbumItem -> mediaMetadata?.album?.id == item.id
-                        else -> false
-                    }
-                }
                 YouTubeListItem(
                     item = item,
-                    isActive = isActive,
+                    isActive =
+                        when (item) {
+                            is SongItem -> mediaMetadata?.id == item.id
+                            is AlbumItem -> mediaMetadata?.album?.id == item.id
+                            else -> false
+                        },
                     isPlaying = isPlaying,
                     trailingContent = {
                         IconButton(
                             onClick = {
-                                if (!isReplaceSong) {
-                                    menuState.show {
-                                        when (item) {
-                                            is SongItem -> YouTubeSongMenu(
-                                                song = item,
-                                                navController = navController,
-                                                onDismiss = menuState::dismiss
-                                            )
+                                menuState.show {
+                                    when (item) {
+                                        is SongItem -> YouTubeSongMenu(
+                                            song = item,
+                                            navController = navController,
+                                            onDismiss = menuState::dismiss
+                                        )
 
-                                            is AlbumItem -> YouTubeAlbumMenu(
-                                                albumItem = item,
-                                                navController = navController,
-                                                onDismiss = menuState::dismiss
-                                            )
+                                        is AlbumItem -> YouTubeAlbumMenu(
+                                            albumItem = item,
+                                            navController = navController,
+                                            onDismiss = menuState::dismiss
+                                        )
 
-                                            is ArtistItem -> YouTubeArtistMenu(
-                                                artist = item,
-                                                onDismiss = menuState::dismiss
-                                            )
+                                        is ArtistItem -> YouTubeArtistMenu(
+                                            artist = item,
+                                            onDismiss = menuState::dismiss
+                                        )
 
-                                            is PlaylistItem -> YouTubePlaylistMenu(
-                                                navController = navController,
-                                                playlist = item,
-                                                coroutineScope = coroutineScope,
-                                                onDismiss = menuState::dismiss
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    val songItem = item as SongItem
-                                    val mediaData = songItem.toMediaMetadata()
-                                    replaceSong.value = Song(
-                                        song = mediaData.toSongEntity(),
-                                        artists = mediaData.artists.map {
-                                            ArtistEntity(
-                                                id = it.id ?: ArtistEntity.generateArtistId(),
-                                                name = it.name
-                                            )
-                                        }
-                                    )
-                                    while (navController.currentBackStackEntry?.destination?.route?.startsWith("search_rep") == true) {
-                                        navController.popBackStack()
+                                        is PlaylistItem -> YouTubePlaylistMenu(
+                                            navController = navController,
+                                            playlist = item,
+                                            coroutineScope = coroutineScope,
+                                            onDismiss = menuState::dismiss
+                                        )
                                     }
                                 }
+
                             }
                         ) {
                             Icon(
-                                if (!isReplaceSong) Icons.Rounded.MoreVert else Icons.Rounded.SwapHoriz,
+                                Icons.Rounded.MoreVert,
                                 contentDescription = null
                             )
                         }
@@ -227,22 +203,19 @@ fun OnlineSearchResult(
                             },
 
                             onLongClick = {
-                                if (!isReplaceSong){
-                                    menuState.show {
-                                        when (item) {
-                                            is SongItem -> YouTubeSongMenu(
-                                                song = item,
-                                                navController = navController,
-                                                onDismiss = menuState::dismiss
-                                            )
+                                menuState.show {
+                                    when (item) {
+                                        is SongItem -> YouTubeSongMenu(
+                                            song = item,
+                                            navController = navController,
+                                            onDismiss = menuState::dismiss
+                                        )
 
-                                            else -> {}
-                                        }
+                                        else -> {}
                                     }
                                 }
                             }
-                        )
-                        .animateItem()
+                        ).animateItem()
                 )
             }
 
@@ -261,7 +234,7 @@ fun OnlineSearchResult(
             .add(WindowInsets(top = SearchFilterHeight))
             .asPaddingValues()
     ) {
-        if (searchFilter == null && !isReplaceSong) {
+        if (searchFilter == null) {
             searchSummary?.summaries?.forEach { summary ->
                 item {
                     NavigationTitle(summary.title)
@@ -313,7 +286,7 @@ fun OnlineSearchResult(
             }
         }
 
-        if ((searchFilter == null && searchSummary == null || searchFilter != null && itemsPage == null) && !isReplaceSong) {
+        if (searchFilter == null && searchSummary == null || searchFilter != null && itemsPage == null) {
             item {
                 ShimmerHost {
                     repeat(8) {
@@ -337,29 +310,27 @@ fun OnlineSearchResult(
                 .align(Alignment.BottomCenter)
         )
     }
-    if (!isReplaceSong) {
-        ChipsRow(
-            chips = listOf(
-                null to stringResource(R.string.filter_all),
-                FILTER_SONG to stringResource(R.string.filter_songs),
-                FILTER_VIDEO to stringResource(R.string.filter_videos),
-                FILTER_ALBUM to stringResource(R.string.filter_albums),
-                FILTER_ARTIST to stringResource(R.string.filter_artists),
-                FILTER_COMMUNITY_PLAYLIST to stringResource(R.string.filter_community_playlists),
-                FILTER_FEATURED_PLAYLIST to stringResource(R.string.filter_featured_playlists)
-            ),
-            currentValue = searchFilter,
-            onValueUpdate = {
-                if (viewModel.filter.value != it) {
-                    viewModel.filter.value = it
-                }
-                coroutineScope.launch {
-                    lazyListState.animateScrollToItem(0)
-                }
-            },
-            modifier = Modifier
-                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                .padding(top = AppBarHeight)
-        )
-    }
+    ChipsRow(
+        chips = listOf(
+            null to stringResource(R.string.filter_all),
+            FILTER_SONG to stringResource(R.string.filter_songs),
+            FILTER_VIDEO to stringResource(R.string.filter_videos),
+            FILTER_ALBUM to stringResource(R.string.filter_albums),
+            FILTER_ARTIST to stringResource(R.string.filter_artists),
+            FILTER_COMMUNITY_PLAYLIST to stringResource(R.string.filter_community_playlists),
+            FILTER_FEATURED_PLAYLIST to stringResource(R.string.filter_featured_playlists)
+        ),
+        currentValue = searchFilter,
+        onValueUpdate = {
+            if (viewModel.filter.value != it) {
+                viewModel.filter.value = it
+            }
+            coroutineScope.launch {
+                lazyListState.animateScrollToItem(0)
+            }
+        },
+        modifier = Modifier
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+            .padding(top = AppBarHeight)
+    )
 }
