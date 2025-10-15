@@ -28,7 +28,7 @@ class ImportM3uViewModel @Inject constructor(
     database: MusicDatabase,
 ): ViewModel() {
     val scope = CoroutineScope(Dispatchers.IO)
-    val importedSongs = mutableStateListOf<Triple<Pair<String, Song>, String, Boolean>>()
+    val importedSongs = mutableStateListOf<ImportedSong>()
     var onlineResult = MutableStateFlow<ItemsPage?>(null)
 
 
@@ -80,3 +80,9 @@ class ImportM3uViewModel @Inject constructor(
 
     }
 }
+
+data class ImportedSong(
+    val querySong: Pair<String, Song>,
+    val uuid: String,
+    val found: Boolean
+)

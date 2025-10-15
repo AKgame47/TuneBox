@@ -135,11 +135,13 @@ import com.dd3boh.outertune.ui.component.shimmer.ShimmerHost
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.ui.utils.backToMain
+import com.dd3boh.outertune.utils.lmScannerCoroutine
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.compareM3uSong
 import com.dd3boh.outertune.viewmodels.ImportM3uViewModel
+import com.dd3boh.outertune.viewmodels.ImportedSong
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
@@ -251,7 +253,7 @@ fun ImportM3uScreen(
 
     val haptic = LocalHapticFeedback.current
 
-    var importedChipsValue by remember { mutableStateOf(importM3uFilter.ALL) }
+    var importedChipsValue by remember { mutableStateOf(ImportM3uFilter.ALL) }
 
 
     var showEditOptions by remember { mutableStateOf(false) }
@@ -259,7 +261,7 @@ fun ImportM3uScreen(
     val importJob = remember { SupervisorJob() }
 
     val importScope = remember {
-        CoroutineScope(importJob + Dispatchers.IO)
+        CoroutineScope(importJob + lmScannerCoroutine)
     }
 
     DisposableEffect(Unit) {
@@ -453,9 +455,9 @@ fun ImportM3uScreen(
                                 ChipsRow(
                                     chips = listOf(
                                         // TODO: m3u: string resource
-                                        importM3uFilter.ALL to "${stringResource(R.string.filter_all)} (${viewModel.importedSongs.size})",
-                                        importM3uFilter.IMPORTED to "Imported (${viewModel.importedSongs.filter { it.third }.size})",
-                                        importM3uFilter.REJECTED to "Rejected (${viewModel.importedSongs.filter { !it.third }.size})",
+                                        ImportM3uFilter.ALL to "${stringResource(R.string.filter_all)} (${viewModel.importedSongs.size})",
+                                        ImportM3uFilter.IMPORTED to "Imported (${viewModel.importedSongs.filter { it.found }.size})",
+                                        ImportM3uFilter.MISSING to "Rejected (${viewModel.importedSongs.filter { !it.found }.size})",
                                     ),
                                     currentValue = importedChipsValue,
                                     onValueUpdate = { importedChipsValue = it }
@@ -525,11 +527,11 @@ fun ImportM3uScreen(
 
                     if (viewModel.importedSongs.isNotEmpty()) {
                         val songs = viewModel.importedSongs
-                            .filter { !isSearching || queryMatchesSong(query.text, it.first.second) }
+                            .filter { !isSearching || queryMatchesSong(query.text, it.querySong.second) }
                             .filter {
                                 when (importedChipsValue) {
-                                    importM3uFilter.IMPORTED -> it.third
-                                    importM3uFilter.REJECTED -> !it.third
+                                    ImportM3uFilter.IMPORTED -> it.found
+                                    ImportM3uFilter.MISSING -> !it.found
                                     else -> true
                                 }
                             }
@@ -634,13 +636,13 @@ fun ImportM3uScreen(
                                         M3uSongSearchListItem(
                                             song = item,
                                             onSearchResultClick = {
-                                                val prevSongQuery = viewModel.importedSongs[searchId].first
+                                                val prevSongQuery = viewModel.importedSongs[searchId].querySong.first
                                                 viewModel.importedSongs[searchId] =
-                                                    Triple(
+                                                    ImportedSong(
                                                         Pair(prevSongQuery, item),
                                                         UUID.randomUUID().toString(),
                                                         true
-                                                    ) as Triple<Pair<String, Song>, String, Boolean> // TODO: m3u: why
+                                                    )
 
                                                 m3uNavController.navigate(Screens.M3uList.route)
                                                 onSearchQueryChange(TextFieldValue())
@@ -666,7 +668,7 @@ fun ImportM3uScreen(
                                     { item: YTItem, collection: List<YTItem> ->
                                         fun onClick() {
                                             val prevSongQuery =
-                                                viewModel.importedSongs[searchId].first
+                                                viewModel.importedSongs[searchId].querySong.first
                                             val songItem = (item as? SongItem)
                                             if (songItem == null) return
                                             val song = Song(
@@ -680,10 +682,10 @@ fun ImportM3uScreen(
                                                 }
                                             )
                                             viewModel.importedSongs[searchId] =
-                                                Triple(
+                                                ImportedSong(
                                                     Pair(prevSongQuery, song),
                                                     UUID.randomUUID().toString(), true
-                                                ) as Triple<Pair<String, Song>, String, Boolean>
+                                                )
 
                                             m3uNavController.navigate(Screens.M3uList.route)
                                             onSearchQueryChange(TextFieldValue())
@@ -891,7 +893,7 @@ fun ImportM3uScreen(
             navController = navController,
             allowSyncing = false,
             initialTextFieldValue = importedTitle,
-            songIds = viewModel.importedSongs.filter { it.third }.map { (querySong, _, _) -> querySong.second.id },
+            songIds = viewModel.importedSongs.filter { it.found }.map { (querySong, _, _) -> querySong.second.id },
             onPreAdd = {
                 viewModel.importedSongs.map { (querySong, _, _) -> querySong.second }.forEach {
                     database.insert(it.toMediaMetadata())
@@ -919,10 +921,10 @@ suspend fun loadM3u(
     matchStrength: ScannerM3uMatchCriteria = ScannerM3uMatchCriteria.LEVEL_1,
     searchOnline: Boolean = false,
     onPercentageChange: (Int) -> Unit
-): Pair<ArrayList<Triple<Pair<String, Song>, String, Boolean>>, String> = withContext(Dispatchers.IO) {
+): Pair<ArrayList<ImportedSong>, String> = withContext(Dispatchers.IO) {
     val unorderedSongs = ArrayList<Triple<Int, Pair<String, Song>, Boolean>>()
 
-    var songs = ArrayList<Triple<Pair<String, Song>, String, Boolean>>()
+    var songs = ArrayList<ImportedSong>()
     var toProcess: Int
     var processed = 0
 
@@ -1042,12 +1044,12 @@ suspend fun loadM3u(
                 }
                 unorderedSongs.sortBy { it.first }
                 songs = unorderedSongs.map { (_, querySong, found) ->
-                    Triple(
+                    ImportedSong(
                         querySong,
                         UUID.randomUUID().toString(),
                         found
                     )
-                } as ArrayList<Triple<Pair<String, Song>, String, Boolean>>
+                } as ArrayList<ImportedSong>
             }
         }
     }.onFailure {
@@ -1093,6 +1095,6 @@ fun queryMatchesSong(query: String, song: Song): Boolean {
     return songData.lowercase().contains(query.lowercase())
 }
 
-enum class importM3uFilter {
-    ALL, IMPORTED, REJECTED
+enum class ImportM3uFilter {
+    ALL, IMPORTED, MISSING
 }
