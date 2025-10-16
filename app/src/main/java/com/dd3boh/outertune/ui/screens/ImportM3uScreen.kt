@@ -47,7 +47,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -64,7 +63,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -134,7 +132,7 @@ import com.dd3boh.outertune.ui.component.items.YouTubeListItem
 import com.dd3boh.outertune.ui.component.shimmer.ListItemPlaceHolder
 import com.dd3boh.outertune.ui.component.shimmer.ShimmerHost
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
-import com.dd3boh.outertune.ui.menu.SongMenu
+import com.dd3boh.outertune.ui.menu.ImportSongMenu
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.utils.lmScannerCoroutine
 import com.dd3boh.outertune.utils.rememberEnumPreference
@@ -177,6 +175,9 @@ fun ImportM3uScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: ImportM3uViewModel = hiltViewModel()
 ) {
+    val redError = Color(0.949f, 0.188f, 0.133f)
+    val orangeWarning = Color(0.961f, 0.682f, 0.443f)
+
     val context = LocalContext.current
     val database = LocalDatabase.current
     val focusRequester = remember { FocusRequester() }
@@ -254,7 +255,7 @@ fun ImportM3uScreen(
 
     val haptic = LocalHapticFeedback.current
 
-    var importedChipsValue by remember { mutableStateOf(ImportM3uFilter.ALL) }
+    var importedChipsValue by remember { mutableStateOf<ImportM3uFilter>(ImportM3uFilter.ALL) }
 
     val importJob = remember { SupervisorJob() }
 
@@ -445,17 +446,17 @@ fun ImportM3uScreen(
                                     },
                                     enabled = !isLoading
                                 ) {
-                                    Text("import m3u") // TODO: add to R.string
+                                    Text(stringResource(R.string.import_m3u))
                                 }
                             }
 
                             if (viewModel.importedSongs.isNotEmpty()) {
                                 ChipsRow(
                                     chips = listOf(
-                                        // TODO: m3u: string resource
                                         ImportM3uFilter.ALL to "${stringResource(R.string.filter_all)} (${viewModel.importedSongs.size})",
-                                        ImportM3uFilter.IMPORTED to "Imported (${viewModel.importedSongs.filter { it.found }.size})",
-                                        ImportM3uFilter.MISSING to "Rejected (${viewModel.importedSongs.filter { !it.found }.size})",
+                                        ImportM3uFilter.IMPORTED to "${stringResource(R.string.filter_imported)} (${viewModel.importedSongs.filter { it.status == ImportM3uFilter.IMPORTED || it.status == ImportM3uFilter.MISMATCH}.size})",
+                                        ImportM3uFilter.MISSING to "${stringResource(R.string.filter_missing)} (${viewModel.importedSongs.filter { it.status == ImportM3uFilter.MISSING }.size})",
+                                        ImportM3uFilter.MISMATCH to "${stringResource(R.string.filter_mismatch)} (${viewModel.importedSongs.filter { it.status == ImportM3uFilter.MISMATCH }.size})",
                                     ),
                                     currentValue = importedChipsValue,
                                     onValueUpdate = { importedChipsValue = it }
@@ -516,7 +517,7 @@ fun ImportM3uScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Import a playlist to get\nstarted", // TODO: add to R.string
+                                    text = stringResource(R.string.import_playlist_to_get_started), // TODO: add to R.string
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -528,25 +529,26 @@ fun ImportM3uScreen(
                             .filter { !isSearching || queryMatchesSong(query.text, it.querySong.second) }
                             .filter {
                                 when (importedChipsValue) {
-                                    ImportM3uFilter.IMPORTED -> it.found
-                                    ImportM3uFilter.MISSING -> !it.found
+                                    ImportM3uFilter.IMPORTED -> it.status == ImportM3uFilter.IMPORTED || it.status == ImportM3uFilter.MISMATCH
+                                    ImportM3uFilter.MISSING -> it.status == ImportM3uFilter.MISSING
+                                    ImportM3uFilter.MISMATCH -> it.status == ImportM3uFilter.MISMATCH
                                     else -> true
                                 }
                             }
                         itemsIndexed(
-                            items = songs.map { (querySong, uuid, found) -> Triple(querySong.second, uuid, found) },
+                            items = songs.map { (querySong, uuid, status) -> Triple(querySong.second, uuid, status) },
                             key = { _, (_, uuid, _) -> uuid }
-                        ) { index, (song, uuid, found) ->
+                        ) { index, (song, uuid, status) ->
                             ReorderableItem(
                                 state = reorderableState,
                                 key = uuid,
                             ) {
                                 M3uSongListItem(
                                     song = song,
-                                    isMissing = !found,
+                                    isMissing = status == ImportM3uFilter.MISSING,
                                     onEditClick = {
                                         menuState.show {
-                                            SongMenu (
+                                            ImportSongMenu (
                                                 originalSong = song,
                                                 modelIndex = Pair(viewModel, index),
                                                 navController = m3uNavController,
@@ -556,6 +558,14 @@ fun ImportM3uScreen(
                                         searchId = index
                                         haptic.performHapticFeedback(HapticFeedbackType.Companion.ContextClick)
                                     },
+                                    modifier = Modifier
+                                        .background (
+                                            when (status) {
+                                                ImportM3uFilter.MISSING -> redError         // default MaterialTheme looked like shi
+                                                ImportM3uFilter.MISMATCH -> orangeWarning
+                                                else ->  MaterialTheme.colorScheme.background
+                                            }
+                                        )
                                 )
                             }
                         }
@@ -646,7 +656,7 @@ fun ImportM3uScreen(
                                                     ImportedSong(
                                                         Pair(prevSongQuery, item),
                                                         UUID.randomUUID().toString(),
-                                                        true
+                                                        ImportM3uFilter.IMPORTED
                                                     )
 
                                                 m3uNavController.navigate(Screens.M3uList.route)
@@ -689,7 +699,8 @@ fun ImportM3uScreen(
                                             viewModel.importedSongs[searchId] =
                                                 ImportedSong(
                                                     Pair(prevSongQuery, song),
-                                                    UUID.randomUUID().toString(), true
+                                                    UUID.randomUUID().toString(),
+                                                    ImportM3uFilter.IMPORTED
                                                 )
 
                                             m3uNavController.navigate(Screens.M3uList.route)
@@ -863,7 +874,10 @@ fun ImportM3uScreen(
             navController = navController,
             allowSyncing = false,
             initialTextFieldValue = importedTitle,
-            songIds = viewModel.importedSongs.filter { it.found }.map { (querySong, _, _) -> querySong.second.id },
+            songIds = viewModel.importedSongs.filter {
+                it.status == ImportM3uFilter.IMPORTED ||
+                it.status == ImportM3uFilter.MISMATCH
+            }.map { (querySong, _, _) -> querySong.second.id },
             onPreAdd = {
                 viewModel.importedSongs.map { (querySong, _, _) -> querySong.second }.forEach {
                     database.insert(it.toMediaMetadata())
@@ -892,7 +906,7 @@ suspend fun loadM3u(
     searchOnline: Boolean = false,
     onPercentageChange: (Int) -> Unit
 ): Pair<ArrayList<ImportedSong>, String> = withContext(Dispatchers.IO) {
-    val unorderedSongs = ArrayList<Triple<Int, Pair<String, Song>, Boolean>>()
+    val unorderedSongs = ArrayList<Pair<Int, ImportedSong>>()
 
     var songs = ArrayList<ImportedSong>()
     var toProcess: Int
@@ -982,7 +996,16 @@ suspend fun loadM3u(
 
                                 // take first song when searching on YTM
                                 if (matchStrength == ScannerM3uMatchCriteria.LEVEL_0 && searchOnline && matches.isNotEmpty()) {
-                                    unorderedSongs.add(Triple(index, Pair(query, matches.first()), true))
+                                    unorderedSongs.add(
+                                        Pair(
+                                            index,
+                                            ImportedSong(
+                                                querySong = Pair(query, matches.first()),
+                                                uuid = UUID.randomUUID().toString(),
+                                                status = if (matches.first().title == title) ImportM3uFilter.IMPORTED else ImportM3uFilter.MISMATCH
+                                            )
+                                        )
+                                    )
                                 } else {
                                     for (s in matches) {
                                         if (compareM3uSong(
@@ -991,14 +1014,32 @@ suspend fun loadM3u(
                                                 matchStrength = matchStrength
                                             )
                                         ) {
-                                            unorderedSongs.add(Triple(index, Pair(query, s), true))
+                                            unorderedSongs.add(
+                                                Pair(
+                                                    index,
+                                                    ImportedSong(
+                                                        querySong = Pair(query, s),
+                                                        uuid = UUID.randomUUID().toString(),
+                                                        status = if (s.title == title) ImportM3uFilter.IMPORTED else ImportM3uFilter.MISMATCH
+                                                    )
+                                                )
+                                            )
                                             break
                                         }
                                     }
                                 }
 
                                 if (oldSize == unorderedSongs.size) {
-                                    unorderedSongs.add(Triple(index, Pair(query, mockSong), false))
+                                    unorderedSongs.add(
+                                        Pair(
+                                            index,
+                                            ImportedSong(
+                                                querySong = Pair(query, mockSong),
+                                                uuid = UUID.randomUUID().toString(),
+                                                status = ImportM3uFilter.MISSING
+                                            )
+                                        )
+                                    )
                                 }
                                 processed++
                                 val percent = if (toProcess > 0)
@@ -1013,12 +1054,8 @@ suspend fun loadM3u(
                     delay(10)
                 }
                 unorderedSongs.sortBy { it.first }
-                songs = unorderedSongs.map { (_, querySong, found) ->
-                    ImportedSong(
-                        querySong,
-                        UUID.randomUUID().toString(),
-                        found
-                    )
+                songs = unorderedSongs.map { (_, importedSong) ->
+                    importedSong
                 } as ArrayList<ImportedSong>
             }
         }
@@ -1066,5 +1103,7 @@ fun queryMatchesSong(query: String, song: Song): Boolean {
 }
 
 enum class ImportM3uFilter {
-    ALL, IMPORTED, MISSING
+    ALL, IMPORTED, MISSING, MISMATCH
 }
+
+// TODO: put back default query

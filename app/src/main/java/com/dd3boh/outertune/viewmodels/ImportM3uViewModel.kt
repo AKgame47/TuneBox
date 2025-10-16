@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.models.ItemsPage
+import com.dd3boh.outertune.ui.screens.ImportM3uFilter
 import com.dd3boh.outertune.utils.reportException
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.SongItem
@@ -84,5 +85,5 @@ class ImportM3uViewModel @Inject constructor(
 data class ImportedSong(
     val querySong: Pair<String, Song>,
     val uuid: String,
-    val found: Boolean
+    val status: ImportM3uFilter
 )
