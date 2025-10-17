@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun ImportSongMenu(
-    originalSong: Song,
+    song: Song,
     modelIndex: Pair<ImportM3uViewModel, Int>,
     navController: NavController,
     onDismiss: () -> Unit,
@@ -63,9 +63,7 @@ fun ImportSongMenu(
     val clipboardManager = LocalClipboard.current
     val syncUtils = LocalSyncUtils.current
 
-    val song = originalSong
-
-    val currentFormatState = database.format(originalSong.id).collectAsState(initial = null)
+    val currentFormatState = database.format(song.id).collectAsState(initial = null)
     val currentFormat = currentFormatState.value
 
     var showSelectArtistDialog by rememberSaveable {

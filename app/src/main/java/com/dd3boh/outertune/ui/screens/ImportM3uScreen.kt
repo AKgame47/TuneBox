@@ -10,6 +10,7 @@ package com.dd3boh.outertune.ui.screens
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -223,6 +224,10 @@ fun ImportM3uScreen(
         selection.clear()
     }
 
+    val navigationItems = listOf(Screens.M3uList, Screens.M3uSearch)
+    val m3uNavController = rememberNavController()
+    val navBackStackEntry by m3uNavController.currentBackStackEntryAsState()
+
     // search
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -301,10 +306,6 @@ fun ImportM3uScreen(
 
     val windowInsets = LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime)
 
-    val navigationItems = listOf(Screens.M3uList, Screens.M3uSearch)
-    val m3uNavController = rememberNavController()
-    val navBackStackEntry by m3uNavController.currentBackStackEntryAsState()
-
     fun handleBack() {
         if (navBackStackEntry?.destination?.route?.let { (it == Screens.M3uSearch.route) } == true) {
             onSearchQueryChange(TextFieldValue())
@@ -382,6 +383,10 @@ fun ImportM3uScreen(
                     BackHandler {
                         isSearching = false
                         query = TextFieldValue()
+                    }
+                } else {
+                    BackHandler {
+                        navController.navigateUp()
                     }
                 }
                 val menuState = LocalMenuState.current
@@ -536,20 +541,20 @@ fun ImportM3uScreen(
                                 }
                             }
                         itemsIndexed(
-                            items = songs.map { (querySong, uuid, status) -> Triple(querySong.second, uuid, status) },
+                            items = songs,
                             key = { _, (_, uuid, _) -> uuid }
-                        ) { index, (song, uuid, status) ->
+                        ) { index, (querySong, uuid, status) ->
                             ReorderableItem(
                                 state = reorderableState,
                                 key = uuid,
                             ) {
                                 M3uSongListItem(
-                                    song = song,
+                                    song = querySong.second,
                                     isMissing = status == ImportM3uFilter.MISSING,
                                     onEditClick = {
                                         menuState.show {
                                             ImportSongMenu (
-                                                originalSong = song,
+                                                song = querySong.second,
                                                 modelIndex = Pair(viewModel, index),
                                                 navController = m3uNavController,
                                                 onDismiss = menuState::dismiss
@@ -557,6 +562,7 @@ fun ImportM3uScreen(
                                         }
                                         searchId = index
                                         haptic.performHapticFeedback(HapticFeedbackType.Companion.ContextClick)
+                                        onSearchQueryChange(TextFieldValue(querySong.first))
                                     },
                                     modifier = Modifier
                                         .background (
@@ -575,10 +581,6 @@ fun ImportM3uScreen(
             composable(Screens.M3uSearch.route) {
                 val searchBarFocusRequester = remember { FocusRequester() }
 
-                BackHandler {
-                    handleBack()
-                }
-
                 SearchBar(
                     query = searchQuery,
                     onQueryChange = onSearchQueryChange,
@@ -586,7 +588,9 @@ fun ImportM3uScreen(
                         onSearchQueryChange(TextFieldValue(it))
                     },
                     active = true,
-                    onActiveChange = { },
+                    onActiveChange = { notShouldExit ->
+                        if (!notShouldExit) handleBack()
+                    },
                     scrollBehavior = scrollBehavior,
                     placeholder = {
                         Text(
@@ -1105,5 +1109,3 @@ fun queryMatchesSong(query: String, song: Song): Boolean {
 enum class ImportM3uFilter {
     ALL, IMPORTED, MISSING, MISMATCH
 }
-
-// TODO: put back default query
