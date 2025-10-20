@@ -85,3 +85,13 @@
 ## OuterTune required modules
 -keep class wah.mikooomich.ffMetadataEx.** { *; }
 -keep class com.kyant.taglib.** { *; }
+
+## Quality of life for logs
+-keepnames class com.dd3boh.outertune.playback.**
+-keepclassmembers class com.dd3boh.outertune.playback.** {
+    <methods>;
+}
+-keepnames class com.dd3boh.outertune.utils.scanners.**
+-keepclassmembers class com.dd3boh.outertune.utils.scanners.** {
+    <methods>;
+}
